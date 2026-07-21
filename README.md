@@ -1,117 +1,109 @@
-# Neural Network from Scratch
+# Neural network from scratch
 
-A feedforward neural network built with nothing but NumPy: layers, backpropagation,
-and SGD with momentum all implemented by hand, with correctness verified against
-numerical differentiation.
+A feedforward net in plain NumPy. The backprop is written by hand rather than
+handed off to autograd, which turns out to be a good way to find out whether you
+actually understand it.
 
-No PyTorch, no TensorFlow, no autograd. Every gradient here is derived and written
-out explicitly.
+No PyTorch, no TensorFlow. Every gradient in here is derived explicitly.
 
 ## Results
 
-A 64 → 128 → 64 → 10 MLP on scikit-learn's handwritten digits dataset
-(1,797 images, 8×8 grayscale, 10 classes):
+A 64 -> 128 -> 64 -> 10 MLP on sklearn's digits set (1797 images, 8x8 grayscale,
+ten classes).
 
-| Metric              | Value                       |
-| ------------------- | --------------------------- |
-| Test accuracy       | **97.22% ± 0.59%** (5 seeds) |
-| Best / worst seed   | 98.06% / 96.39%             |
-| Training time       | ~1.2 s on CPU               |
+Test accuracy averages 97.2% across 5 seeds, best 98.1%, worst 96.4%. Takes about
+a second to train on CPU.
 
-## Correctness
+## Does the backprop actually work
 
-Hand-written backprop is easy to get subtly wrong, so the backward pass is checked
-against central-difference estimates of the same derivative:
+It's easy to write a backward pass that looks correct and isn't, so the tests check
+every parameter's gradient against a central difference:
 
 ```
-grad_numeric[i] = (L(θ + εe_i) − L(θ − εe_i)) / 2ε
+(L(w + eps) - L(w - eps)) / 2*eps
 ```
 
-Every parameter matches its numerical estimate to a relative error below `1e-5`.
+Everything agrees to under 1e-5 relative error.
 
-```bash
-python tests/test_gradients.py
-# PASS test_backprop_matches_numerical_gradient
-# PASS test_relu_masks_negative_inputs
-# PASS test_softmax_rows_are_distributions
+```
+$ python tests/test_gradients.py
+PASS test_backprop_matches_numerical_gradient
+PASS test_relu_masks_negative_inputs
+PASS test_softmax_rows_are_distributions
 ```
 
-## Quick start
+## Running it
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-python train_digits.py            # train and report accuracy
-python tests/test_gradients.py    # verify the gradients
+python train_digits.py
+python tests/test_gradients.py
 ```
 
-The dataset ships inside scikit-learn, so nothing is downloaded at runtime.
+The digits data ships inside sklearn, so there's no download step.
 
-## How it works
+## Implementation notes
 
-**Layers** (`nn/layers.py`) — each layer implements `forward(x)` and
-`backward(grad)`, where `backward` receives `dL/d(output)` and returns
-`dL/d(input)`, stashing parameter gradients along the way. This is the
-vector-Jacobian product that autograd frameworks build automatically.
-
-For `Linear`, with `y = xW + b`:
+Every layer has a `forward(x)` and a `backward(grad)`. Backward takes dL/d(output),
+returns dL/d(input), and stashes parameter gradients on the way through. For a
+linear layer, y = xW + b:
 
 ```
-dL/dW = xᵀ · dL/dy      dL/db = Σ dL/dy      dL/dx = dL/dy · Wᵀ
+dL/dW = x.T @ dL/dy
+dL/db = dL/dy summed over the batch
+dL/dx = dL/dy @ W.T
 ```
 
-Weights use **He initialization** (variance `2/fan_in`), which keeps activation
-magnitude stable through ReLU stacks instead of halving it at every layer.
+Weights use He init, variance 2/fan_in. With ReLU in between, a plain Gaussian init
+loses roughly half the signal magnitude at every layer, so anything deep starts out
+mostly dead.
 
-**Loss** (`nn/losses.py`) — softmax and cross-entropy are *fused* into one op.
-Done separately, you'd need the full softmax Jacobian and `log` of values that can
-underflow. Fused, the gradient collapses to `(softmax(logits) − onehot(y)) / N`.
-Logits are also shifted by their row max before exponentiating so `exp` cannot
-overflow.
+Softmax and cross entropy are one operation instead of two. Kept separate you need
+the full softmax Jacobian, plus you end up taking log of numbers small enough to
+underflow. Fused, the whole gradient is just `(probs - onehot) / N`. Logits also get
+shifted by their row max before `exp` so nothing overflows.
 
-**Optimizer** (`nn/optim.py`) — SGD with classical momentum and weight decay.
-Gradients accumulate into `Parameter.grad` and are cleared by `zero_grad()`,
-mirroring PyTorch's semantics.
+The optimizer is SGD with momentum and weight decay. Gradients accumulate into
+`Parameter.grad` and `zero_grad()` clears them, same as PyTorch does it.
 
-## A bug worth writing down
+## The learning rate bug
 
-The first working version trained well for ~15 epochs and then fell apart —
-test accuracy peaked at 92.5% and decayed to 75.8%, with loss climbing from
-0.17 back to 0.52.
+The first working version trained well for about 15 epochs and then came apart. Test
+accuracy peaked around 92.5% and slid to 75.8%, with loss climbing back up from 0.17
+to 0.52.
 
-The cause was the interaction between learning rate and momentum. With momentum
-`μ`, the effective step size is not `lr` but roughly:
+The learning rate was set to 0.1, but momentum was 0.9, and momentum means the step
+you're actually taking is closer to
 
 ```
-lr_effective = lr / (1 − μ) = 0.1 / (1 − 0.9) = 1.0
+lr / (1 - momentum) = 0.1 / 0.1 = 1.0
 ```
 
-A step size of 1.0 was large enough to keep bouncing out of the minimum once the
-network got close to it. Two fixes, confirmed by sweeping rather than guessing:
+That's fine while the weights are far from a minimum and useless once they're near
+one, which is exactly the shape of the failure: good early, worse and worse later.
 
-- dropped the base rate to `0.01` → stable, 97.2% test accuracy
-- added **cosine annealing**, decaying the rate to 0 over training, so late
-  epochs refine the solution instead of overshooting it
+Fix was dropping the base rate to 0.01 and annealing it to zero over training with a
+cosine schedule. Rates were swept rather than guessed at. That gets 97.2%.
 
-The lesson that stuck: when using momentum, the number in the config is not the
-step size you're actually taking.
+Worth remembering that with momentum, the number in the config isn't the step size.
 
-## Project layout
+## Layout
 
 ```
 nn/
   layers.py     Parameter, Linear, ReLU
-  losses.py     fused softmax + cross-entropy
-  optim.py      SGD with momentum and weight decay
-  network.py    Sequential container
+  losses.py     softmax + cross entropy, fused
+  optim.py      SGD, momentum, weight decay
+  network.py    Sequential
 tests/
-  test_gradients.py    numerical gradient verification
-train_digits.py        training script
+  test_gradients.py
+train_digits.py
 ```
 
-## Possible next steps
+## Todo
 
-- Dropout and batch normalization
+- dropout and batchnorm
 - Adam, to compare convergence against momentum SGD
-- Convolutional layers, and a run against full 28×28 MNIST
+- conv layers, then try it on real 28x28 MNIST
