@@ -1,6 +1,6 @@
 # Neural network from scratch
 
-A feedforward net in plain NumPy. The backprop is written by hand rather than
+Neural networks in plain NumPy. The backprop is written by hand rather than
 handed off to autograd, which turns out to be a good way to find out whether you
 actually understand it.
 
@@ -40,6 +40,7 @@ pip install -r requirements.txt
 
 python train_digits.py
 python compare_optimizers.py
+python shift_test.py
 python -m pytest        # pip install pytest
 ```
 
@@ -108,22 +109,45 @@ Weight decay in Adam shrinks the weights directly (AdamW). Adding it to the grad
 the way SGD does here, would divide it by the gradient's running size and mostly
 cancel it for the weights that move the most.
 
+## What a convolution buys you
+
+`shift_test.py` trains an MLP and a CNN with nearly the same number of parameters on
+centered digits, then slides every test image. Neither saw a shifted digit in training.
+Averages over 5 seeds:
+
+| | parameters | centered | moved 1 pixel | moved 2 pixels |
+|---|---|---|---|---|
+| MLP | 7,442 | 97.1% | 45.1% | 12.6% |
+| CNN | 7,458 | 98.1% | 64.8% | 26.5% |
+
+On centered digits the CNN barely matters. Move them and it holds up better, but it is
+not shift-proof. The convolutions do slide along with the digit.
+The linear layer after `Flatten` doesn't: it learned which feature sits in which spot.
+
+The slow part of a convolution's backward pass is spreading each output's gradient over
+the patch it came from. Looping over the 9 kernel cells rather than every pixel keeps
+that in NumPy. The tests check it against six nested loops and against central
+differences, including the gradient with respect to the input image.
+
 ## Layout
 
 ```
 nn/
   layers.py     Parameter, Linear, ReLU
+  conv.py       Conv2d, MaxPool2d, Flatten, Dropout
   losses.py     softmax + cross entropy, fused
   optim.py      SGD with momentum, Adam
   network.py    Sequential
 tests/
   test_gradients.py
   test_optim.py
+  test_conv.py
 train_digits.py
 compare_optimizers.py
+shift_test.py
 ```
 
 ## Todo
 
-- dropout and batchnorm
-- conv layers, then try it on real 28x28 MNIST
+- batchnorm
+- try the conv layers on real 28x28 MNIST
