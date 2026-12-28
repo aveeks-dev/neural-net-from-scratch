@@ -123,6 +123,9 @@ def edit_layer_zero(model, ids, period):
     for name, pattern in edits.items():
         att.override = pattern
         result[name] = accuracy(model, ids, period)
+    att.override = forget_previous(early)
+    guess = model(ids[:, :-1]).argmax(axis=-1)
+    result["early: repeats itself"] = float((guess == ids[:, :-1])[predictable(period)].mean())
     att.override = None
     result["weight on previous, early"] = float(real[:, :, early, early - 1].mean())
     result["weight on previous, late"] = float(real[:, :, late, late - 1].mean())

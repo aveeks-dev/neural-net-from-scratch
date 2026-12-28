@@ -180,6 +180,10 @@ That is a guess until you break it. Editing layer 0's attention in the trained m
 
 The second row says layer 0 runs on position alone. It doesn't care what the tokens are.
 
+The fourth row is worse than useless in an interesting way. The broken model isn't
+guessing: 70% to 80% of the time it confidently repeats the current token. Without the
+notes, layer 1 lands on the earlier copy itself rather than the token after it.
+
 This is a small version of a known result, not a new one. The idea comes from
 [A Mathematical Framework for Transformer Circuits](https://transformer-circuits.pub/2021/framework/index.html).
 Limits: one synthetic task, tiny models, and I haven't looked at why the layer 1 heads
