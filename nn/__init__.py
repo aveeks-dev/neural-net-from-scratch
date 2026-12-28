@@ -1,3 +1,4 @@
+from .attention import CausalSelfAttention, Embedding, LayerNorm, Residual
 from .conv import Conv2d, Dropout, Flatten, MaxPool2d
 from .layers import Layer, Linear, Parameter, ReLU
 from .losses import SoftmaxCrossEntropy
@@ -5,6 +6,10 @@ from .network import Sequential
 from .optim import SGD, Adam
 
 __all__ = [
+    "CausalSelfAttention",
+    "Embedding",
+    "LayerNorm",
+    "Residual",
     "Conv2d",
     "Dropout",
     "Flatten",
