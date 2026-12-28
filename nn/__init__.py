@@ -1,7 +1,7 @@
 from .layers import Layer, Linear, Parameter, ReLU
 from .losses import SoftmaxCrossEntropy
 from .network import Sequential
-from .optim import SGD
+from .optim import SGD, Adam
 
 __all__ = [
     "Layer",
@@ -11,4 +11,5 @@ __all__ = [
     "SoftmaxCrossEntropy",
     "Sequential",
     "SGD",
+    "Adam",
 ]

@@ -39,7 +39,8 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 python train_digits.py
-python tests/test_gradients.py
+python compare_optimizers.py
+python -m pytest        # pip install pytest
 ```
 
 The digits data ships inside sklearn, so there's no download step.
@@ -89,21 +90,40 @@ cosine schedule. Rates were swept rather than guessed at. That gets 97.2%.
 
 Worth remembering that with momentum, the number in the config isn't the step size.
 
+## Adam against momentum
+
+`compare_optimizers.py` gives each optimizer five learning rates, picks one on a
+validation split, and reads the test set once at the end. Averages over 5 seeds:
+
+| | best rate | test after 1 epoch | test after 20 epochs |
+|---|---|---|---|
+| SGD + momentum | 0.03 | 92.7% | 97.0% |
+| Adam | 0.01 | 94.1% | 97.0% |
+
+They finish in the same place. Adam starts faster and is much harder to misconfigure:
+across a 100x range of rates its validation accuracy stays between 93.4% and 97.0%.
+SGD goes from 90.9% to 96.5% and back down to 81.7% over its own 100x range.
+
+Weight decay in Adam shrinks the weights directly (AdamW). Adding it to the gradient,
+the way SGD does here, would divide it by the gradient's running size and mostly
+cancel it for the weights that move the most.
+
 ## Layout
 
 ```
 nn/
   layers.py     Parameter, Linear, ReLU
   losses.py     softmax + cross entropy, fused
-  optim.py      SGD, momentum, weight decay
+  optim.py      SGD with momentum, Adam
   network.py    Sequential
 tests/
   test_gradients.py
+  test_optim.py
 train_digits.py
+compare_optimizers.py
 ```
 
 ## Todo
 
 - dropout and batchnorm
-- Adam, to compare convergence against momentum SGD
 - conv layers, then try it on real 28x28 MNIST
