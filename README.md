@@ -41,6 +41,7 @@ pip install -r requirements.txt
 
 python train_digits.py
 python compare_optimizers.py
+python init_test.py
 python shift_test.py
 python induction.py
 python -m pytest        # pip install pytest
@@ -110,6 +111,30 @@ SGD goes from 90.9% to 96.5% and back down to 81.7% over its own 100x range.
 Weight decay in Adam shrinks the weights directly (AdamW). Adding it to the gradient,
 the way SGD does here, would divide it by the gradient's running size and mostly
 cancel it for the weights that move the most.
+
+## Starting weights, and what batchnorm forgives
+
+He init is supposed to be the scale that keeps a deep ReLU net alive. `init_test.py`
+checks by training ten layers from weights at several multiples of it, with and
+without batch normalization. "Signal left" is the size of the last hidden layer's
+activations relative to the first, before training. 20 epochs, 5 seeds:
+
+| start | signal left | plain | with batchnorm |
+|---|---|---|---|
+| 0.25 x He | 0.0000089 | 10.2% | 97.7% |
+| 0.5 x He | 0.0023 | 28.6% | 98.1% |
+| 0.707 x He | 0.037 | 95.8% | 97.3% |
+| He | 0.58 | 96.1% | 96.5% |
+| 1.5 x He | 15 | 10.2% | 96.4% |
+| 2 x He | 150 | 10.0% | 94.9% |
+
+Ten percent is guessing. The plain net only trains in a narrow band around He's scale:
+half of it is too quiet and one and a half times is too loud. With batchnorm every start
+works, because each layer's input is rescaled before the next one sees it.
+
+The batchnorm gradient check also caught an old bug in the loss. It computed
+`log(p + 1e-12)`, so it could never report more than 27.6 however wrong the model was.
+Training was fine, since the gradient never used that number.
 
 ## What a convolution buys you
 
@@ -200,6 +225,7 @@ python induction.py --edit     # the second table
 ```
 nn/
   layers.py     Parameter, Linear, ReLU
+  batchnorm.py  BatchNorm
   conv.py       Conv2d, MaxPool2d, Flatten, Dropout
   attention.py  Embedding, LayerNorm, causal self-attention, Residual
   losses.py     softmax + cross entropy, fused
@@ -209,14 +235,15 @@ tests/
   test_gradients.py
   test_optim.py
   test_conv.py
+  test_batchnorm.py
   test_attention.py
 train_digits.py
 compare_optimizers.py
+init_test.py
 shift_test.py
 induction.py
 ```
 
 ## Todo
 
-- batchnorm
 - try the conv layers on real 28x28 MNIST
