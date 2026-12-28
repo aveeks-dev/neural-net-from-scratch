@@ -1,6 +1,6 @@
 # Neural network from scratch
 
-A feedforward net in plain NumPy. The backprop is written by hand rather than
+Neural networks in plain NumPy. The backprop is written by hand rather than
 handed off to autograd, which turns out to be a good way to find out whether you
 actually understand it.
 
@@ -39,7 +39,9 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 python train_digits.py
-python tests/test_gradients.py
+python compare_optimizers.py
+python shift_test.py
+python -m pytest        # pip install pytest
 ```
 
 The digits data ships inside sklearn, so there's no download step.
@@ -89,21 +91,63 @@ cosine schedule. Rates were swept rather than guessed at. That gets 97.2%.
 
 Worth remembering that with momentum, the number in the config isn't the step size.
 
+## Adam against momentum
+
+`compare_optimizers.py` gives each optimizer five learning rates, picks one on a
+validation split, and reads the test set once at the end. Averages over 5 seeds:
+
+| | best rate | test after 1 epoch | test after 20 epochs |
+|---|---|---|---|
+| SGD + momentum | 0.03 | 92.7% | 97.0% |
+| Adam | 0.01 | 94.1% | 97.0% |
+
+They finish in the same place. Adam starts faster and is much harder to misconfigure:
+across a 100x range of rates its validation accuracy stays between 93.4% and 97.0%.
+SGD goes from 90.9% to 96.5% and back down to 81.7% over its own 100x range.
+
+Weight decay in Adam shrinks the weights directly (AdamW). Adding it to the gradient,
+the way SGD does here, would divide it by the gradient's running size and mostly
+cancel it for the weights that move the most.
+
+## What a convolution buys you
+
+`shift_test.py` trains an MLP and a CNN with nearly the same number of parameters on
+centered digits, then slides every test image. Neither saw a shifted digit in training.
+Averages over 5 seeds:
+
+| | parameters | centered | moved 1 pixel | moved 2 pixels |
+|---|---|---|---|---|
+| MLP | 7,442 | 97.1% | 45.1% | 12.6% |
+| CNN | 7,458 | 98.1% | 64.8% | 26.5% |
+
+On centered digits the CNN barely matters. Move them and it holds up better, but it is
+not shift-proof. The convolutions do slide along with the digit.
+The linear layer after `Flatten` doesn't: it learned which feature sits in which spot.
+
+The slow part of a convolution's backward pass is spreading each output's gradient over
+the patch it came from. Looping over the 9 kernel cells rather than every pixel keeps
+that in NumPy. The tests check it against six nested loops and against central
+differences, including the gradient with respect to the input image.
+
 ## Layout
 
 ```
 nn/
   layers.py     Parameter, Linear, ReLU
+  conv.py       Conv2d, MaxPool2d, Flatten, Dropout
   losses.py     softmax + cross entropy, fused
-  optim.py      SGD, momentum, weight decay
+  optim.py      SGD with momentum, Adam
   network.py    Sequential
 tests/
   test_gradients.py
+  test_optim.py
+  test_conv.py
 train_digits.py
+compare_optimizers.py
+shift_test.py
 ```
 
 ## Todo
 
-- dropout and batchnorm
-- Adam, to compare convergence against momentum SGD
-- conv layers, then try it on real 28x28 MNIST
+- batchnorm
+- try the conv layers on real 28x28 MNIST
