@@ -74,6 +74,13 @@ def test_softmax_rows_are_distributions():
     assert np.all(np.isfinite(criterion._probs)), "softmax overflowed"
 
 
+def test_loss_keeps_counting_when_the_model_is_very_wrong():
+    criterion = SoftmaxCrossEntropy()
+    for gap in (5.0, 30.0, 60.0, 2000.0):
+        z = np.array([[gap, 0.0]])
+        assert np.isclose(criterion.forward(z, np.array([1])), gap + np.log1p(np.exp(-gap)))
+
+
 def test_relu_masks_negative_inputs():
     relu = ReLU()
     x = np.array([[-1.0, 0.0, 2.0]])

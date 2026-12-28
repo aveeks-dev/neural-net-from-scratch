@@ -26,7 +26,9 @@ class SoftmaxCrossEntropy:
         self._y = y
 
         n = logits.shape[0]
-        return -np.log(probs[np.arange(n), y] + 1e-12).mean()
+        # Take the log on paper, not of a number that may have underflowed to 0.
+        log_probs = shifted[np.arange(n), y] - np.log(exp.sum(axis=1))
+        return -log_probs.mean()
 
     def backward(self):
         n = self._probs.shape[0]

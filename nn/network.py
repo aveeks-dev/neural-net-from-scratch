@@ -20,8 +20,17 @@ class Sequential:
     def parameters(self):
         return [p for layer in self.layers for p in layer.parameters()]
 
+    def train(self, on=True):
+        """Switch layers that behave differently in training, like dropout."""
+        for layer in self.layers:
+            if hasattr(layer, "training"):
+                layer.training = on
+
     def predict(self, x):
-        return np.argmax(self.forward(x), axis=1)
+        self.train(False)
+        out = np.argmax(self.forward(x), axis=1)
+        self.train(True)
+        return out
 
     def __call__(self, x):
         return self.forward(x)

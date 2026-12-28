@@ -53,8 +53,10 @@ class Linear(Layer):
         return x @ self.W.value + self.b.value
 
     def backward(self, grad):
-        self.W.grad += self._x.T @ grad
-        self.b.grad += grad.sum(axis=0)
+        # Leading axes (batch, or batch and position) are all just examples.
+        flat = grad.reshape(-1, grad.shape[-1])
+        self.W.grad += self._x.reshape(-1, self._x.shape[-1]).T @ flat
+        self.b.grad += flat.sum(axis=0)
         return grad @ self.W.value.T
 
     def parameters(self):
