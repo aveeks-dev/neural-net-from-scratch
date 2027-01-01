@@ -16,6 +16,13 @@ from sklearn.model_selection import train_test_split
 from nn import Linear, ReLU, Sequential, SGD, SoftmaxCrossEntropy
 
 
+def normalization(training):
+    """Ignore features that never varied during training, including at inference."""
+    std = training.std(axis=0)
+    scale = np.divide(1, std + 1e-8, out=np.zeros_like(std), where=std > 0)
+    return training.mean(axis=0), scale
+
+
 def load_data(seed):
     digits = load_digits()
     x_train, x_test, y_train, y_test = train_test_split(
@@ -28,9 +35,8 @@ def load_data(seed):
 
     # Standardize with training statistics only, so no test information leaks
     # into the preprocessing step.
-    mean = x_train.mean(axis=0)
-    std = x_train.std(axis=0) + 1e-8
-    return (x_train - mean) / std, (x_test - mean) / std, y_train, y_test
+    mean, scale = normalization(x_train)
+    return (x_train - mean) * scale, (x_test - mean) * scale, y_train, y_test
 
 
 def accuracy(model, x, y):
@@ -47,9 +53,9 @@ def cosine_lr(base_lr, epoch, epochs):
     return base_lr * 0.5 * (1.0 + math.cos(math.pi * (epoch - 1) / epochs))
 
 
-def train(epochs=40, batch_size=32, lr=0.01, seed=0):
+def train(epochs=40, batch_size=32, lr=0.01, seed=0, *, split_seed=None, order_seed=None, verbose=True):
     rng = np.random.default_rng(seed)
-    x_train, x_test, y_train, y_test = load_data(seed)
+    x_train, x_test, y_train, y_test = load_data(seed if split_seed is None else split_seed)
 
     model = Sequential(
         Linear(x_train.shape[1], 128, rng=rng),
@@ -61,10 +67,11 @@ def train(epochs=40, batch_size=32, lr=0.01, seed=0):
     criterion = SoftmaxCrossEntropy()
     optimizer = SGD(model.parameters(), lr=lr, momentum=0.9, weight_decay=1e-4)
 
+    shuffle = rng if order_seed is None else np.random.default_rng(order_seed)
     n = x_train.shape[0]
     for epoch in range(1, epochs + 1):
         optimizer.lr = cosine_lr(lr, epoch, epochs)
-        order = rng.permutation(n)
+        order = shuffle.permutation(n)
         epoch_loss = 0.0
         batches = 0
 
@@ -80,7 +87,7 @@ def train(epochs=40, batch_size=32, lr=0.01, seed=0):
             epoch_loss += loss
             batches += 1
 
-        if epoch % 5 == 0 or epoch == 1:
+        if verbose and (epoch % 5 == 0 or epoch == 1):
             print(
                 f"epoch {epoch:3d} | loss {epoch_loss / batches:.4f} "
                 f"| train {accuracy(model, x_train, y_train):.4f} "

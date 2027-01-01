@@ -8,11 +8,20 @@ No PyTorch, no TensorFlow. Every gradient in here is derived explicitly.
 
 ## Results
 
-A 64 -> 128 -> 64 -> 10 MLP on sklearn's digits set (1797 images, 8x8 grayscale,
-ten classes).
+[Inspect image 899 in the browser](https://aveeks-dev.github.io/website/digit-lab/#case=899&group=1). All five networks misread this 8. The nearest-centroid baseline got it right. Try changing a single pixel to see how the first model responds.
 
-Test accuracy averages 97.2% across 5 seeds, best 98.1%, worst 96.4%. Takes about
-a second to train on CPU.
+I trained a 64 → 128 → 64 → 10 network for 40 epochs on 1,437 digits. I fixed the stratified split (seed 0) and minibatch order (seed 19), varying only weight initialization (seeds 0–4).
+
+| Model | Correct out of 360 | Accuracy |
+| --- | --- | --- |
+| Nearest training class mean, Euclidean distance on raw pixels | 324 | 90.00% |
+| Five networks | 351, 350, 349, 350, 350 | 97.22% mean, 96.94–97.50% range |
+
+All five got 341 images right. Predictions differed on 16 images. All five missed six images, including three where they disagreed about the wrong answer. This measures sensitivity to initialization on one split. I explored learning rates on this dataset, so these are exploratory results.
+
+Run `python compare_runs.py cases.json` for the controlled comparison. Running `train_digits.py` alone also varies the split and training order. Pixels with zero variance in training are ignored in both Python and the browser.
+
+Data from [Optical Recognition of Handwritten Digits](https://doi.org/10.24432/C50P49) by E. Alpaydin and C. Kaynak via scikit-learn ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The export includes selected test images converted to JSON.
 
 ## Does the backprop actually work
 
@@ -85,7 +94,7 @@ That's fine while the weights are far from a minimum and useless once they're ne
 one, which is exactly the shape of the failure: good early, worse and worse later.
 
 Fix was dropping the base rate to 0.01 and annealing it to zero over training with a
-cosine schedule. Rates were swept rather than guessed at. That gets 97.2%.
+cosine schedule. Rates were swept rather than guessed at.
 
 Worth remembering that with momentum, the number in the config isn't the step size.
 
@@ -99,7 +108,9 @@ nn/
   network.py    Sequential
 tests/
   test_gradients.py
+  test_comparison.py
 train_digits.py
+compare_runs.py
 ```
 
 ## Todo
